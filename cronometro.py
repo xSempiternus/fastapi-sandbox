@@ -1,5 +1,19 @@
+import re
 import tkinter as tk
 from tkinter import simpledialog, ttk
+
+TAREA_LIBRE = "OPERACIÓN: Estudio Libre"
+TAREA_NUEVA = "[+] AÑADIR NUEVA DIRECTIVA..."
+
+
+def minutos_de_tarea(nombre):
+    """Devuelve los minutos de una tarea tipo 'MISIÓN: X (30 min)', o None si no los trae."""
+    coincidencia = re.search(r"\((\d+)\s*min\)\s*$", nombre)
+    if coincidencia:
+        minutos = int(coincidencia.group(1))
+        return minutos if minutos > 0 else None
+    return None
+
 
 class CronometroAtompunk:
     def __init__(self, root):
@@ -38,10 +52,10 @@ class CronometroAtompunk:
                          foreground=self.fg_color, darkcolor=self.border_color, lightcolor=self.bg_color)
         
         self.tareas = [
-            "OPERACIÓN: Estudio Libre",
+            TAREA_LIBRE,
             "MISIÓN: FastAPI (60 min)",
             "MISIÓN: Rec. Facial & Ing. Inversa (60 min)",
-            "[+] AÑADIR NUEVA DIRECTIVA..."
+            TAREA_NUEVA
         ]
         
         self.selector_tarea = ttk.Combobox(self.marco, values=self.tareas, state="readonly", 
@@ -88,34 +102,42 @@ class CronometroAtompunk:
         self.btn_play_pause.config(text="[ INICIAR ]", fg=self.fg_color)
         self.reloj.config(fg=self.fg_color)
         
-        if seleccion == "OPERACIÓN: Estudio Libre":
-            self.modo_cuenta_regresiva = False
-            self.tiempo = 0
-            self.actualizar_texto_reloj()
-            
-        elif "FastAPI" in seleccion or "Rec. Facial" in seleccion:
-            self.modo_cuenta_regresiva = True
-            self.tiempo = 60 * 60
-            self.tiempo_restante = self.tiempo
-            self.actualizar_texto_reloj()
-            
-        elif seleccion == "[+] AÑADIR NUEVA DIRECTIVA...":
-            nombre = simpledialog.askstring("Archivo Clasificado", "Nombre de la directiva:", parent=self.root)
-            if nombre:
-                minutos = simpledialog.askinteger("Archivo Clasificado", f"Minutos asignados a '{nombre}':", 
-                                                  parent=self.root, minvalue=1, maxvalue=999)
-                if minutos:
-                    nueva_tarea = f"MISIÓN: {nombre} ({minutos} min)"
-                    self.tareas.insert(-1, nueva_tarea)
-                    self.selector_tarea.config(values=self.tareas)
-                    self.selector_tarea.set(nueva_tarea)
-                    
-                    self.modo_cuenta_regresiva = True
-                    self.tiempo = minutos * 60
-                    self.tiempo_restante = self.tiempo
-                    self.actualizar_texto_reloj()
-                else:
-                    self.selector_tarea.current(0)
+        if seleccion == TAREA_NUEVA:
+            self.agregar_tarea()
+        elif minutos_de_tarea(seleccion):
+            self.cargar_cuenta_regresiva(minutos_de_tarea(seleccion))
+        else:
+            self.cargar_estudio_libre()
+
+    def cargar_estudio_libre(self):
+        self.selector_tarea.set(TAREA_LIBRE)
+        self.modo_cuenta_regresiva = False
+        self.tiempo = 0
+        self.actualizar_texto_reloj()
+
+    def cargar_cuenta_regresiva(self, minutos):
+        self.modo_cuenta_regresiva = True
+        self.tiempo = minutos * 60
+        self.tiempo_restante = self.tiempo
+        self.actualizar_texto_reloj()
+
+    def agregar_tarea(self):
+        nombre = simpledialog.askstring("Archivo Clasificado", "Nombre de la directiva:", parent=self.root)
+        minutos = None
+        if nombre and nombre.strip():
+            nombre = nombre.strip()
+            minutos = simpledialog.askinteger("Archivo Clasificado", f"Minutos asignados a '{nombre}':",
+                                              parent=self.root, minvalue=1, maxvalue=999)
+        if not minutos:
+            # Cancelado: volver a Estudio Libre en vez de quedarse en "[+] AÑADIR..."
+            self.cargar_estudio_libre()
+            return
+        nueva_tarea = f"MISIÓN: {nombre} ({minutos} min)"
+        if nueva_tarea not in self.tareas:
+            self.tareas.insert(-1, nueva_tarea)
+            self.selector_tarea.config(values=self.tareas)
+        self.selector_tarea.set(nueva_tarea)
+        self.cargar_cuenta_regresiva(minutos)
 
     def toggle(self):
         self.corriendo = not self.corriendo
@@ -175,7 +197,8 @@ class CronometroAtompunk:
                 
         self.root.after(1000, self.actualizar)
 
-root = tk.Tk()
-root.geometry("+100+100")
-app = CronometroAtompunk(root)
-root.mainloop()
+if __name__ == "__main__":
+    root = tk.Tk()
+    root.geometry("+100+100")
+    app = CronometroAtompunk(root)
+    root.mainloop()
